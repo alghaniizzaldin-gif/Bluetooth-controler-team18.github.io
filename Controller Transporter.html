@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Controller Transporter</title>
+<title> bluetooth Controller </title>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Big+Shoulders+Display:wght@700;800&display=swap" rel="stylesheet">
 <style>
 :root{--page:#d6d9d0;--body:#e8eae3;--edge:#a9aea2;--ink:#1d2023;--mute:#5d645a;--key:#2d3135;--key2:#464b50;--org:#ff6a13;--org2:#c94d05;--yel:#ffc928;--red:#d9362b;--red2:#9b241c;--lcd:#cfdcb8;--lcd2:#b9c9a0;--lcdink:#1f2a1c;
@@ -203,71 +203,5 @@ body:not(.in) .shell{display:none}body.in #login{display:none}
  <div class="haz"></div><div class="in"><h3>Robot berhenti</h3><p>Perintah henti darurat sudah dikirim. Pastikan area di sekitar robot aman sebelum lanjut.</p><button class="b yel" id="resume">Aman, lanjutkan</button></div>
 </dialog>
 
-<script>
-const $=s=>document.querySelector(s),app=$('#app'),screen=$('#screen'),bot=$('#bot');
-const names={F:'Maju',B:'Mundur',L:'Belok kiri',R:'Belok kanan',S:'Berhenti','+':'Lebih cepat','-':'Lebih pelan',X:'Henti darurat'};
-const says={F:'Maju, wuss!',B:'Mundur pelan',L:'Belok kiri',R:'Belok kanan','+':'Lebih cepat','-':'Lebih pelan'};
-const pops={F:'Wuss!',B:'Beep beep',L:'Ngiing',R:'Ngiing','+':'Cepat!','-':'Pelan'};
-const SVC='6e400001-b5a3-f393-e0a9-e50e24dcca9e',TX='6e400002-b5a3-f393-e0a9-e50e24dcca9e';
-let spd=3,out=false,dev=null,chr=null,mode='off',act='',dir='',hold=false,shock=false,tm;
-function render(){
-  const off=mode==='off'||mode==='wait';
-  $('#l1').classList.toggle('lit',mode!=='off');$('#l2').classList.toggle('lit',mode==='on'||mode==='wait');$('#l3').classList.toggle('lit',!!dir&&!off);document.querySelectorAll('#spd i').forEach((b,i)=>b.classList.toggle('on',i<spd));
-  bot.setAttribute('class',(off?'off ':'')+(!off?'hold ':'')+(shock?'shock ':'')+(dir&&!off?'m-'+dir:''));
-  $('#action').textContent=off?(mode==='wait'?'Mencari robot':'Robot tidur. Hubungkan dulu'):(act||'Siap jalan');
-}
-function toast(t,k){const d=document.createElement('div');d.className='toast '+(k||'');d.textContent=t;$('#toasts').append(d);setTimeout(()=>d.remove(),2900)}
-function tag(el,t){const r=el.getBoundingClientRect(),s=document.createElement('span');s.className='tag';s.textContent=t;s.style.left=(r.left+r.width/2-28)+'px';s.style.top=(r.top-8)+'px';document.body.append(s);setTimeout(()=>s.remove(),950)}
-function setState(s,label,msg){mode=s;act='';dir='';shock=false;
-  for(const el of [app,screen]){el.classList.remove('s-on','s-off','s-wait','s-demo');el.classList.add('s-'+s)}
-  $('#state').textContent={Offline:'Terputus',Online:'Terhubung'}[label]||label;$('#msg').textContent=msg;
-  $('#connect').textContent=s==='on'?'Putuskan koneksi':s==='demo'?'Hubungkan robot asli':'Hubungkan Bluetooth';render()}
-async function send(c){
-  if(mode==='off'||mode==='wait'){act='';render();toast('Hubungkan robot dulu','bad');return}
-  $('#log').textContent='Perintah terakhir: '+names[c];
-  clearTimeout(tm);
-  if('FBLR'.includes(c)){dir=c;act=says[c]}
-  else if(c==='S'){dir='';act=''}
-  else if(c==='X'){dir='';act='Henti darurat!';shock=true}
-  else{spd=Math.max(1,Math.min(5,spd+(c==='+'?1:-1)));act=says[c]+' ('+spd+'/5)';tm=setTimeout(()=>{act='';render()},1700)}
-  render();
-  if(chr){try{await chr.writeValueWithoutResponse(new TextEncoder().encode(c))}catch(e){chr=null;setState('off','Offline','Koneksi terputus. Hubungkan lagi.');toast('Koneksi terputus','bad')}}
-}
-async function scan(){
-  if(!navigator.bluetooth){$('#dConnect').close();toast('Browser belum mendukung Bluetooth. Pakai Chrome.','bad');return}
-  try{
-    $('#dConnect').close();setState('wait','Mencari','Pilih robot dari daftar perangkat.');
-    dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}],optionalServices:[SVC]});
-    dev.addEventListener('gattserverdisconnected',()=>{if(out){out=false;return}chr=null;setState('off','Offline','Koneksi terputus. Hubungkan lagi.');toast('Robot terputus','bad')});
-    const srv=await dev.gatt.connect(),svc=await srv.getPrimaryService(SVC);
-    chr=await svc.getCharacteristic(TX);
-    setState('on','Online','Terhubung ke '+(dev.name||'robot')+'.');toast('Terhubung ke robot','ok')
-  }catch(e){setState('off','Offline','Tidak jadi terhubung. Coba lagi.');toast('Belum terhubung','bad')}
-}
-$('#connect').onclick=()=>{if(chr&&dev){dev.gatt.disconnect();return}$('#dConnect').showModal()};
-$('#scan').onclick=scan;
-$('#logout').onclick=()=>{if(dev&&dev.gatt.connected){out=true;dev.gatt.disconnect()}chr=null;dev=null;hold=false;setState('off','Offline','Kamu sudah logout. Hubungkan lagi untuk mulai.');toast('Logout berhasil');document.body.classList.remove('in');$('#iop').value='';$('#igr').value='';$('#iop').focus()};
-$('#demo').onclick=()=>{$('#dConnect').close();setState('demo','Mode coba','Belum ada robot. Perintah tidak dikirim.');toast('Mode coba aktif','ok')};
-const mv='FBLR',locked=()=>document.querySelector('dialog[open]');
-document.querySelectorAll('[data-c]').forEach(k=>{
-  const c=k.dataset.c;
-  k.addEventListener('pointerdown',e=>{e.preventDefault();if(locked())return;k.classList.add('on');if(mode!=='off'&&mode!=='wait')tag(k,pops[c]);send(c)});
-  ['pointerup','pointerleave','pointercancel'].forEach(t=>k.addEventListener(t,()=>{if(k.classList.contains('on')){k.classList.remove('on');if(mv.includes(c)&&mode!=='off'&&mode!=='wait')send('S')}}));
-});
-function stop(){if($('#dStop').open)return;if(mode!=='off'&&mode!=='wait')send('X');$('#dStop').showModal()}
-$('#estop').onclick=stop;
-$('#resume').onclick=()=>{$('#dStop').close();shock=false;act='';dir='';render();if(chr)send('S');toast('Dilanjutkan. Hati-hati.','ok')};
-const map={ArrowUp:'F',w:'F',ArrowDown:'B',s:'B',ArrowLeft:'L',a:'L',ArrowRight:'R',d:'R',' ':'X'},held=new Set();
-const key=e=>map[e.key.length>1?e.key:e.key.toLowerCase()];
-addEventListener('keydown',e=>{const c=key(e);if(!c||locked()||held.has(c)||!document.body.classList.contains('in')||e.target.matches('input'))return;e.preventDefault();held.add(c);
-  if(c==='X')return stop();const b=document.querySelector(`[data-c="${c}"]`);b.classList.add('on');if(mode!=='off'&&mode!=='wait')tag(b,pops[c]);send(c)});
-addEventListener('keyup',e=>{const c=key(e);if(!c||!held.has(c))return;held.delete(c);
-  document.querySelector(`[data-c="${c}"]`)?.classList.remove('on');if(mv.includes(c)&&mode!=='off'&&mode!=='wait')send('S')});
-render();$('#iop').focus();
-$('#lf').addEventListener('submit',e=>{e.preventDefault();const op=$('#iop').value.trim(),gr=$('#igr').value.trim();
-  if(!op||!gr){$('#err').textContent='Isi nama operator dan nama kelompok dulu.';return}
-  $('#err').textContent='';$('#oname').textContent=op;$('#gname').textContent=gr;
-  document.body.classList.add('in');toast('Selamat datang, '+op,'ok');setTimeout(()=>$('#dConnect').showModal(),500)});
-</script>
 </body>
 </html>
